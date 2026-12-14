@@ -35,6 +35,18 @@ test('tenant isolation, RBAC, refresh rotation, encrypted secrets, scoped keys a
   const auditor=(await api.post(`${base}/auth/login`).send({email:e,password:pw,slug:`a-${suffix}`}).expect(200)).body;
   await api.post(`${base}/agents`).set('Authorization',auth(auditor.accessToken)).send({name:'Denied'}).expect(403);
   await api.get(`${base}/audit`).set('Authorization',auth(auditor.accessToken)).expect(200);
+  const path=`${base}/agents/${agent.id}/workflows`;
+  await api.post(path).set('Authorization',ha).send({name:'Bad',steps:[]}).expect(400);
+  await api.post(path).set('Authorization',ha).send({name:'Bad tool',steps:[{type:'TOOL',toolId:otherTool.id}]}).expect(403);
+  await api.post(path).set('Authorization',ha).send({name:'Too many',steps:Array.from({length:9},()=>({type:'MODEL',instruction:'Test'}))}).expect(400);
+  const definition={name:'Support flow',steps:[{type:'MODEL',instruction:'Summarize'},{type:'TOOL',toolId:tool.id},{type:'APPROVAL',instruction:'Review'}]};
+  const flow=(await api.post(path).set('Authorization',ha).send(definition).expect(201)).body;
+  assert.equal(flow.definition.steps.length,3);
+  await api.get(path).set('Authorization',hb).expect(404);
+  await api.post(path).set('Authorization',auth(auditor.accessToken)).send(definition).expect(403);
+  await api.patch(`${path}/${flow.id}`).set('Authorization',ha).send({...definition,name:'Updated'}).expect(200);
+  assert.equal((await api.get(path).set('Authorization',ha).expect(200)).body[0].name,'Updated');
+  await api.get(`${base}/executions/${randomUUID()}`).set('Authorization',ha).expect(404);
   const k=(await api.post(`${base}/api-keys`).set('Authorization',ha).send({name:'Read test'}).expect(201)).body;
   await api.get(`${base}/agents`).set('x-api-key',k.key).expect(200);
   await api.get(`${base}/agents/${agent.id}`).set('x-api-key',k.key).expect(200);
@@ -50,6 +62,6 @@ test('tenant isolation, RBAC, refresh rotation, encrypted secrets, scoped keys a
   await api.post(`${base}/auth/refresh`).send({refreshToken:renewed.body.refreshToken}).expect(401);
  } finally {
   const where={tenantId:{in:tenants}};
-  try {await db.$transaction(async tx=>{await tx.toolSecret.deleteMany({where});await tx.agentTool.deleteMany({where});await tx.promptVersion.deleteMany({where});await tx.tool.deleteMany({where});await tx.agent.deleteMany({where});await tx.scopedApiKey.deleteMany({where});await tx.authSession.deleteMany({where});await tx.auditRecord.deleteMany({where});await tx.subscription.deleteMany({where});await tx.membership.deleteMany({where});await tx.tenant.deleteMany({where:{id:{in:tenants}}});await tx.user.deleteMany({where:{email:{in:emails},memberships:{none:{}}}});});}finally{redis.disconnect();await db.$disconnect();}
+  try {await db.$transaction(async tx=>{await tx.toolSecret.deleteMany({where});await tx.agentTool.deleteMany({where});await tx.workflow.deleteMany({where});await tx.promptVersion.deleteMany({where});await tx.tool.deleteMany({where});await tx.agent.deleteMany({where});await tx.scopedApiKey.deleteMany({where});await tx.authSession.deleteMany({where});await tx.auditRecord.deleteMany({where});await tx.subscription.deleteMany({where});await tx.membership.deleteMany({where});await tx.tenant.deleteMany({where:{id:{in:tenants}}});await tx.user.deleteMany({where:{email:{in:emails},memberships:{none:{}}}});});}finally{redis.disconnect();await db.$disconnect();}
  }
 });

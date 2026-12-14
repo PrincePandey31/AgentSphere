@@ -1,6 +1,6 @@
 {
   "name": "agentsphere",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "workspaces": [
     "apps/backend",
@@ -22,6 +22,7 @@
     "build:web": "npm run build -w @agentsphere/frontend",
     "test:security": "npm run test:security -w @agentsphere/backend",
     "test:phase2": "npm run test:phase2 -w @agentsphere/backend",
-    "seed:demo": "npm run seed:demo -w @agentsphere/backend"
+    "seed:demo": "npm run seed:demo -w @agentsphere/backend",
+    "test:web": "npm run test -w @agentsphere/frontend"
   }
 }
