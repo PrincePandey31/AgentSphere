@@ -1,6 +1,6 @@
 {
   "name": "agentsphere",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "workspaces": [
     "apps/backend",
@@ -19,6 +19,12 @@
     "test": "npm run test -w @agentsphere/backend",
     "test:db": "npm run test:db -w @agentsphere/backend",
     "typecheck": "npm run typecheck --workspaces",
-    "build:web": "npm run build -w @agentsphere/frontend"
+    "build:web": "npm run build -w @agentsphere/frontend",
+    "test:security": "npm run test:security -w @agentsphere/backend",
+    "test:phase2": "npm run test:phase2 -w @agentsphere/backend",
+    "seed:demo": "npm run seed:demo -w @agentsphere/backend",
+    "test:web": "npm run test -w @agentsphere/frontend",
+    "test:policy": "npm run test:policy -w @agentsphere/backend",
+    "test:phase5": "npm run test:phase5 -w @agentsphere/backend"
   }
 }

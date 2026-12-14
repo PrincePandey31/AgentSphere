@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {hashPassword,verifyPassword,signAccess,verifyAccess,seal,openSecret,digest,randomToken} from '../src/modules/security.js';
+const key=randomBytes(32).toString('hex');
+const identity={sub:randomUUID(),tid:randomUUID(),sid:randomUUID()};
+test('salted password hashes and wrong password rejection',async()=>{const a=await hashPassword('synthetic-password');const b=await hashPassword('synthetic-password');assert.notEqual(a,b);assert.equal(await verifyPassword('synthetic-password',a),true);assert.equal(await verifyPassword('wrong',a),false);assert.equal(await verifyPassword('wrong',null),false);});
+test('JWT signature, expiry and tamper rejection',()=>{const token=signAccess(key,identity,1000);assert.equal(verifyAccess(key,token,1001)?.tid,identity.tid);assert.equal(verifyAccess(key,token,1900),null);assert.equal(verifyAccess('wrong',token,1001),null);assert.equal(verifyAccess(key,token.replace(/^[^.]+/, 'e30'),1001),null);});
+test('secret encryption binds tenant/tool and rejects wrong keys',()=>{const c=seal(key,'test-secret','tenant:tool');assert.ok(!c.includes('test-secret'));assert.equal(openSecret(key,c,'tenant:tool'),'test-secret');assert.throws(()=>openSecret(key,c,'other:tool'));assert.throws(()=>openSecret(randomBytes(32).toString('hex'),c,'tenant:tool'));});
+test('refresh token randomness and one-way digest',()=>{const a=randomToken(),b=randomToken();assert.equal(a.length,43);assert.notEqual(a,b);assert.equal(digest(a).length,64);});

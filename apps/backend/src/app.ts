@@ -1,9 +1,9 @@
-import express, { type ErrorRequestHandler } from "express";
+import express, { type ErrorRequestHandler, type Router } from "express";
 import helmet from "helmet";
 import cors from "cors";
 import { randomUUID } from "node:crypto";
 export type Checks = { database: () => Promise<boolean>; redis: () => Promise<boolean> };
-export function createApp(checks: Checks, frontendUrl = "http://localhost:3010") {
+export function createApp(checks: Checks, frontendUrl = "http://localhost:3010", routes?: Router) {
   const app = express();
   app.disable("x-powered-by");
   app.use((req, res, next) => {
@@ -18,7 +18,7 @@ export function createApp(checks: Checks, frontendUrl = "http://localhost:3010")
   app.use(helmet());
   app.use(cors({ origin: [frontendUrl, "http://127.0.0.1:3010"] }));
   app.use(express.json({ limit: "64kb" }));
-  app.get("/", (_, res) => res.json({ name: "AgentSphere", phase: 1, version: "0.1.0" }));
+  app.get("/", (_, res) => res.json({ name: "AgentSphere", phase: 5, version: "0.5.0" }));
   app.get("/health", (_, res) => res.json({ status: "healthy", service: "agentsphere-api" }));
   app.get("/ready", async (_, res) => {
     const results = await Promise.allSettled([checks.database(), checks.redis()]);
@@ -26,6 +26,7 @@ export function createApp(checks: Checks, frontendUrl = "http://localhost:3010")
     const ready = database && redis;
     res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "not_ready", checks: { database, redis } });
   });
+  if (routes) app.use("/api/v1", routes);
   app.use((_, res) => res.status(404).json({ error: { code: "NOT_FOUND", message: "Endpoint not found" } }));
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
     const status = err.status === 400 || err.status === 413 ? err.status : 500;
