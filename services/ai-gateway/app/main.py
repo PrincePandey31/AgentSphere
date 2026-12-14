@@ -269,3 +269,9 @@ def stream(body: Generate):
         except (httpx.HTTPError, ValueError, HTTPException, TypeError):
             yield event({"error": "Provider stream interrupted"})
     return StreamingResponse(events(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/v1/workflow-mock", dependencies=[Depends(authorized)])
+def workflow_mock(body: Generate):
+    generation_payload(body)
+    return mock_answer(body)

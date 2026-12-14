@@ -15,7 +15,9 @@
     "test:db": "tsx --test tests/database.test.ts",
     "test:security": "tsx --test tests/security.test.ts",
     "test:phase2": "tsx --test tests/platform.test.ts",
-    "seed:demo": "tsx src/seed-demo.ts"
+    "seed:demo": "tsx src/seed-demo.ts",
+    "test:policy": "tsx --test tests/run-policy.test.ts",
+    "test:phase5": "tsx --test tests/execution.test.ts"
   },
   "dependencies": {
     "@prisma/client": "~7.10.1",

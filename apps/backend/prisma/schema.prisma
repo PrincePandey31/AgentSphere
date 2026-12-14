@@ -165,6 +165,10 @@ model Execution {
   idempotencyKey String
   status String @default("QUEUED")
   stepCount Int @default(0)
+  runtime Json?
+  requestHash String?
+  leaseUntil DateTime?
+  deadlineAt DateTime?
   createdAt DateTime @default(now())
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   agent Agent @relation(fields: [tenantId, agentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
@@ -175,6 +179,7 @@ model Execution {
   @@unique([tenantId, idempotencyKey])
   @@index([tenantId, agentId, createdAt])
   @@index([tenantId, agentId, promptVersionId])
+  @@index([status, createdAt])
 }
 
 model TokenUsage {

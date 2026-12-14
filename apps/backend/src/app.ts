@@ -18,7 +18,7 @@ export function createApp(checks: Checks, frontendUrl = "http://localhost:3010",
   app.use(helmet());
   app.use(cors({ origin: [frontendUrl, "http://127.0.0.1:3010"] }));
   app.use(express.json({ limit: "64kb" }));
-  app.get("/", (_, res) => res.json({ name: "AgentSphere", phase: 2, version: "0.2.0" }));
+  app.get("/", (_, res) => res.json({ name: "AgentSphere", phase: 5, version: "0.5.0" }));
   app.get("/health", (_, res) => res.json({ status: "healthy", service: "agentsphere-api" }));
   app.get("/ready", async (_, res) => {
     const results = await Promise.allSettled([checks.database(), checks.redis()]);
