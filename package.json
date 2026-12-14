@@ -26,5 +26,12 @@
     "test:web": "npm run test -w @agentsphere/frontend",
     "test:policy": "npm run test:policy -w @agentsphere/backend",
     "test:phase5": "npm run test:phase5 -w @agentsphere/backend"
+  },
+  "overrides": {
+    "effect": "3.22.1",
+    "postcss": "8.5.35"
+  },
+  "devDependencies": {
+    "effect": "3.22.1"
   }
 }
