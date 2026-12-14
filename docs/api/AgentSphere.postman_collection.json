@@ -1,0 +1,666 @@
+{
+  "info": {
+    "name": "AgentSphere Phase 7",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Use synthetic data only. Set secrets in local variables; do not export populated tokens or passwords. Mutating requests are manual and may change data."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8096"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "demoPassword",
+      "value": ""
+    },
+    {
+      "key": "agentId",
+      "value": ""
+    },
+    {
+      "key": "workflowId",
+      "value": ""
+    },
+    {
+      "key": "executionId",
+      "value": ""
+    },
+    {
+      "key": "resourceId",
+      "value": ""
+    },
+    {
+      "key": "toolId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/ready",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "Register organization",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/register",
+        "description": "Access: public",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"synthetic@example.test\",\n  \"slug\": \"synthetic-workspace\",\n  \"password\": \"{{demoPassword}}\",\n  \"displayName\": \"Synthetic user\",\n  \"organizationName\": \"Synthetic workspace\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Sign in",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "description": "Access: public",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"owner@agentsphere.example\",\n  \"slug\": \"agentsphere-demo\",\n  \"password\": \"{{demoPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Rotate refresh token",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/refresh",
+        "description": "Access: public",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Revoke session",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/logout",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Current identity",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/me",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "List members",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/members",
+        "description": "Access: owner"
+      }
+    },
+    {
+      "name": "Create member",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/members",
+        "description": "Access: owner; fill body from OpenAPI request schema before sending.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Remove member",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/members/{{resourceId}}",
+        "description": "Access: owner"
+      }
+    },
+    {
+      "name": "List agents",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/agents",
+        "description": "Access: human or scoped key"
+      }
+    },
+    {
+      "name": "Create agent",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/agents",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Support assistant\",\n  \"maxSteps\": 8,\n  \"maxTokens\": 2000\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Get agent",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}",
+        "description": "Access: human or scoped key"
+      }
+    },
+    {
+      "name": "Update agent",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "List prompt versions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/prompts",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Publish prompt version",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/prompts",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"content\": \"Use approved evidence only.\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "List tools",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/tools",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Register tool",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/tools",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Echo\",\n  \"schema\": {\n    \"kind\": \"ECHO\"\n  },\n  \"requiresApproval\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Set encrypted tool secret",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/tools/{{resourceId}}/secret",
+        "description": "Access: owner; fill body from OpenAPI request schema before sending.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "List approved tools",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/tools",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Allow tool",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/tools/{{toolId}}",
+        "description": "Access: owner or builder"
+      }
+    },
+    {
+      "name": "Disallow tool",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/tools/{{toolId}}",
+        "description": "Access: owner or builder"
+      }
+    },
+    {
+      "name": "List workflows",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/workflows",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Create workflow",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/workflows",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Demo flow\",\n  \"steps\": [\n    {\n      \"type\": \"MODEL\",\n      \"instruction\": \"Summarize request\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Update workflow",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/workflows/{{workflowId}}",
+        "description": "Access: owner or builder; fill body from OpenAPI request schema before sending.",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Queue mock execution",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/agents/{{agentId}}/executions",
+        "description": "Access: owner, builder or operator",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"workflowId\": \"{{workflowId}}\",\n  \"input\": \"Synthetic request\",\n  \"idempotencyKey\": \"{{$guid}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Cancel execution",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/executions/{{executionId}}/cancel",
+        "description": "Access: owner, builder or operator"
+      }
+    },
+    {
+      "name": "Decide pending approval",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/executions/{{executionId}}/decision",
+        "description": "Access: independent owner",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"decision\": \"APPROVED\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Read execution trace",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/executions/{{executionId}}",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "List knowledge sources",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/knowledge",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Read provider configuration",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/knowledge/provider",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Index UTF-8 document",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/knowledge/ingest",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"policy.txt\",\n  \"data\": \"U3ludGhldGljIHBvbGljeS4=\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Tenant-scoped vector search",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/knowledge/search",
+        "description": "Access: owner, builder or operator",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"policy\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "RAG playground answer",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/knowledge/ask",
+        "description": "Access: owner or builder",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"question\": \"What is the policy?\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "List executions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/executions",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "List audit history",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/audit",
+        "description": "Access: owner or auditor"
+      }
+    },
+    {
+      "name": "Read subscription",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/subscription",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "Set simulated quotas",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/v1/subscription",
+        "description": "Access: owner",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"monthlyTokenLimit\": 100000,\n  \"monthlyCostLimitMicros\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Read monthly simulated usage",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/usage",
+        "description": "Access: human"
+      }
+    },
+    {
+      "name": "List scoped keys",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/api-keys",
+        "description": "Access: owner"
+      }
+    },
+    {
+      "name": "Create scoped key",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/api-keys",
+        "description": "Access: owner",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Temporary read key\",\n  \"days\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Revoke scoped key",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/api-keys/{{resourceId}}",
+        "description": "Access: owner"
+      }
+    }
+  ]
+}
