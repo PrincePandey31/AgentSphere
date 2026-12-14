@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { callGateway, GatewayError, parseIngest, retrieve, parseAnswer, type Gateway } from './knowledge.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { PrismaClient, Prisma } from '../generated/prisma/client.js';
 import { digest, hashPassword, verifyPassword, randomToken, signAccess, verifyAccess, seal, uuid } from './security.js';
@@ -22,7 +24,7 @@ function page(req:Request) { const raw=req.query.page??'1'; if(typeof raw!=='str
 function monthStart() { const n=new Date(); return new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),1)); }
 const publicUser={id:true,email:true,displayName:true,createdAt:true} as const;
 const expires = () => new Date(Date.now()+7*86400000);
-export function createPlatformRouter(db:PrismaClient,jwtKey:string,encryptionKey:string) {
+export function createPlatformRouter(db:PrismaClient,jwtKey:string,encryptionKey:string,gateway:Gateway=callGateway) {
  const r=Router();
  const actors = new WeakMap<Request,Actor>();
  const actor=(req:Request):Actor=>actors.get(req)??unauthorized();
@@ -80,6 +82,36 @@ export function createPlatformRouter(db:PrismaClient,jwtKey:string,encryptionKey
  r.patch('/agents/:id/workflows/:workflowId',async(req,res)=>{const a=builder(req),agentId=id(req.params.id),workflowId=id(req.params.workflowId),{name,steps}=workflowData(req.body??{});const x=await db.$transaction(async tx=>{await checkWorkflow(tx,a.tenantId,agentId,steps);const result=await tx.workflow.updateMany({where:{tenantId:a.tenantId,agentId,id:workflowId},data:{name,definition:{version:1,steps}}});if(!result.count)return missing();await audit(tx,a,'WORKFLOW_UPDATED',{workflowId,agentId});return tx.workflow.findFirst({where:{tenantId:a.tenantId,agentId,id:workflowId}});});res.json(x);});
  r.get('/executions/:id',async(req,res)=>{const a=human(req),executionId=id(req.params.id);const x=await db.execution.findFirst({where:{tenantId:a.tenantId,id:executionId},include:{approvalEvents:{orderBy:{createdAt:'asc'},take:100},tokenUsages:{orderBy:{createdAt:'asc'},take:100}}});if(!x)return missing();res.json({...x,tokenUsages:x.tokenUsages.map(u=>({...u,costMicros:u.costMicros.toString()}))});});
  r.get('/knowledge',async(req,res)=>{const a=human(req);res.json(await db.knowledgeSource.findMany({where:{tenantId:a.tenantId},orderBy:{createdAt:'desc'},...page(req)}));});
+ r.get('/knowledge/provider',async(req,res)=>{human(req);res.json(await gateway('providers/health'));});
+ r.post('/knowledge/ingest',async(req,res)=>{
+  const a=builder(req),b=req.body??{},name=text(b.name,'filename',1,120);
+  if(!/^[^/\\\x00-\x1f]+\.(txt|md|csv)$/i.test(name))return bad('Supported formats: TXT, MD, CSV');
+  if(typeof b.data!=='string'||b.data.length>43700||!/^([A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.data))return bad('Invalid base64 document');
+  const raw=Buffer.from(b.data,'base64');if(!raw.length||raw.length>32768)return bad('Document must be 1 to 32768 bytes');
+  const checksum=createHash('sha256').update(raw).digest('hex');
+  const result=parseIngest(await gateway('ingest',{name,data:b.data}),checksum);
+  const source=await db.$transaction(async tx=>{
+   const s=await tx.knowledgeSource.upsert({where:{tenantId_checksum:{tenantId:a.tenantId,checksum}},create:{tenantId:a.tenantId,name,checksum,status:'READY'},update:{name,status:'READY'}});
+   await tx.documentChunk.deleteMany({where:{tenantId:a.tenantId,sourceId:s.id}});
+   for(const [position,c] of result.chunks.entries()){
+    const chunk=await tx.documentChunk.create({data:{tenantId:a.tenantId,sourceId:s.id,position,content:c.content,metadata:{embeddingId:result.model}}});
+    await tx.$executeRaw`UPDATE "DocumentChunk" SET embedding=${c.vector}::vector WHERE id=${chunk.id}::uuid AND "tenantId"=${a.tenantId}::uuid`;
+   }
+   await audit(tx,a,'KNOWLEDGE_INDEXED',{sourceId:s.id,chunkCount:result.chunks.length,embeddingId:result.model});return s;
+  },{timeout:15000});res.status(201).json({...source,chunkCount:result.chunks.length,embeddingId:result.model});
+ });
+ r.post('/knowledge/search',async(req,res)=>{
+  const a=only(req,'OWNER','BUILDER','OPERATOR'),question=text(req.body?.question,'question',1,2000),sourceId=req.body?.sourceId===undefined?null:id(req.body.sourceId);
+  if(sourceId&&!await db.knowledgeSource.findFirst({where:{tenantId:a.tenantId,id:sourceId}}))return missing();
+  res.json({sources:await retrieve(db,gateway,a.tenantId,question,sourceId)});
+ });
+ r.post('/knowledge/ask',async(req,res)=>{
+  const a=builder(req),question=text(req.body?.question,'question',1,2000),sourceId=req.body?.sourceId===undefined?null:id(req.body.sourceId);
+  if(sourceId&&!await db.knowledgeSource.findFirst({where:{tenantId:a.tenantId,id:sourceId}}))return missing();
+  const sources=await retrieve(db,gateway,a.tenantId,question,sourceId);
+  if(!sources.length){res.json({answer:'No matching indexed evidence. Upload or re-index documents with the current provider.',provider:'none',usage:null,sources:[]});return;}
+  const answer=parseAnswer(await gateway('generate',{question,context:sources.map(s=>s.content)}));res.json({...answer,sources});
+ });
  r.get('/executions',async(req,res)=>{const a=human(req);res.json(await db.execution.findMany({where:{tenantId:a.tenantId},orderBy:{createdAt:'desc'},...page(req)}));});
  r.get('/audit',async(req,res)=>{const a=only(req,'OWNER','AUDITOR');res.json(await db.auditRecord.findMany({where:{tenantId:a.tenantId},orderBy:{createdAt:'desc'},...page(req)}));});
  r.get('/subscription',async(req,res)=>{const a=human(req);const s=await db.subscription.findUnique({where:{tenantId:a.tenantId}});if(!s)return missing();res.json({...s,monthlyCostLimitMicros:s.monthlyCostLimitMicros.toString()});});
@@ -88,6 +120,6 @@ export function createPlatformRouter(db:PrismaClient,jwtKey:string,encryptionKey
  r.get('/api-keys',async(req,res)=>{const a=owner(req);res.json(await db.scopedApiKey.findMany({where:{tenantId:a.tenantId},select:{id:true,name:true,scope:true,expiresAt:true,revokedAt:true,createdAt:true},orderBy:{createdAt:'desc'},...page(req)}));});
  r.post('/api-keys',async(req,res)=>{const a=owner(req),name=text(req.body?.name,'name'),days=int(req.body?.days,'days',1,30,7),key=`as_${randomToken()}`;const x=await db.$transaction(async tx=>{const k=await tx.scopedApiKey.create({data:{tenantId:a.tenantId,name,keyHash:digest(key),expiresAt:new Date(Date.now()+days*86400000)},select:{id:true,name:true,scope:true,expiresAt:true}});await audit(tx,a,'API_KEY_CREATED',{keyId:k.id});return k;});res.status(201).json({...x,key});});
  r.delete('/api-keys/:id',async(req,res)=>{const a=owner(req),keyId=id(req.params.id);await db.$transaction(async tx=>{const x=await tx.scopedApiKey.updateMany({where:{tenantId:a.tenantId,id:keyId},data:{revokedAt:new Date()}});if(!x.count)return missing();await audit(tx,a,'API_KEY_REVOKED',{keyId});});res.status(204).end();});
- r.use((err:unknown,_req:Request,res:Response,next:NextFunction)=>{if(err instanceof Fault){res.status(err.status).json({error:{code:err.code,message:err.message}});return;}const code=(err as {code?:string})?.code;if(code==='P2002'){res.status(409).json({error:{code:'CONFLICT',message:'Resource already exists'}});return;}if(code==='P2025'){res.status(404).json({error:{code:'NOT_FOUND',message:'Resource not found'}});return;}next(err);});
+ r.use((err:unknown,_req:Request,res:Response,next:NextFunction)=>{if(err instanceof GatewayError){res.status(err.status).json({error:{code:"AI_GATEWAY_ERROR",message:err.message}});return;}if(err instanceof Fault){res.status(err.status).json({error:{code:err.code,message:err.message}});return;}const code=(err as {code?:string})?.code;if(code==='P2002'){res.status(409).json({error:{code:'CONFLICT',message:'Resource already exists'}});return;}if(code==='P2025'){res.status(404).json({error:{code:'NOT_FOUND',message:'Resource not found'}});return;}next(err);});
  return r;
 }

@@ -1,12 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID,randomBytes} from 'node:crypto';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import request from 'supertest';
 import {db,redis} from '../src/infrastructure.js';
 import {createApp} from '../src/app.js';
 import {createPlatformRouter} from '../src/modules/platform.js';
 const key=randomBytes(32).toString('hex');
-const app=createApp({database:async()=>true,redis:async()=>true},'http://localhost:3010',createPlatformRouter(db,key,key));
+const vector=[1,...Array(767).fill(0)];
+const gateway=async(path:string,body?:unknown)=>{const b=body as {data:string;name:string;context:string[]};if(path==='ingest'){const raw=Buffer.from(b.data,'base64');return {checksum:createHash('sha256').update(raw).digest('hex'),embeddingId:'mock:hash-v1',chunks:[{content:raw.toString(),vector}]};}if(path==='embed')return {embeddingId:'mock:hash-v1',vector};if(path==='generate')return {provider:'mock',answer:b.context.join(' '),usage:null};return {provider:'mock',embeddingId:'mock:hash-v1',status:'configured'};};
+const app=createApp({database:async()=>true,redis:async()=>true},'http://localhost:3010',createPlatformRouter(db,key,key,gateway));
 process.env.NODE_ENV='test';
 const api=request(app);const base='/api/v1';const suffix=randomUUID();const tenants:string[]=[];const emails:string[]=[];
 const pw='synthetic-test-password';
@@ -35,6 +37,20 @@ test('tenant isolation, RBAC, refresh rotation, encrypted secrets, scoped keys a
   const auditor=(await api.post(`${base}/auth/login`).send({email:e,password:pw,slug:`a-${suffix}`}).expect(200)).body;
   await api.post(`${base}/agents`).set('Authorization',auth(auditor.accessToken)).send({name:'Denied'}).expect(403);
   await api.get(`${base}/audit`).set('Authorization',auth(auditor.accessToken)).expect(200);
+  const upload={name:'policy.txt',data:Buffer.from('Refund within 30 days').toString('base64')};
+  const ingestPath=`${base}/knowledge/ingest`;
+  await api.post(ingestPath).set('Authorization',auth(auditor.accessToken)).send(upload).expect(403);
+  await api.post(ingestPath).set('Authorization',ha).send({...upload,name:'bad.exe'}).expect(400);
+  const source=(await api.post(ingestPath).set('Authorization',ha).send({...upload,tenantId:b.tenantId}).expect(201)).body;
+  assert.equal(source.tenantId,a.tenantId);
+  const again=(await api.post(ingestPath).set('Authorization',ha).send(upload).expect(201)).body;
+  assert.equal(source.id,again.id);
+  assert.equal(await db.documentChunk.count({where:{sourceId:source.id,tenantId:a.tenantId}}),1);
+  const search=`${base}/knowledge/search`;
+  assert.equal((await api.post(search).set('Authorization',ha).send({question:'refund'}).expect(200)).body.sources[0].content,'Refund within 30 days');
+  assert.deepEqual((await api.post(search).set('Authorization',hb).send({question:'refund'}).expect(200)).body.sources,[]);
+  await api.post(search).set('Authorization',hb).send({question:'refund',sourceId:source.id}).expect(404);
+  assert.equal((await api.post(`${base}/knowledge/ask`).set('Authorization',ha).send({question:'refund',sourceId:source.id}).expect(200)).body.provider,'mock');
   const path=`${base}/agents/${agent.id}/workflows`;
   await api.post(path).set('Authorization',ha).send({name:'Bad',steps:[]}).expect(400);
   await api.post(path).set('Authorization',ha).send({name:'Bad tool',steps:[{type:'TOOL',toolId:otherTool.id}]}).expect(403);
@@ -62,6 +78,6 @@ test('tenant isolation, RBAC, refresh rotation, encrypted secrets, scoped keys a
   await api.post(`${base}/auth/refresh`).send({refreshToken:renewed.body.refreshToken}).expect(401);
  } finally {
   const where={tenantId:{in:tenants}};
-  try {await db.$transaction(async tx=>{await tx.toolSecret.deleteMany({where});await tx.agentTool.deleteMany({where});await tx.workflow.deleteMany({where});await tx.promptVersion.deleteMany({where});await tx.tool.deleteMany({where});await tx.agent.deleteMany({where});await tx.scopedApiKey.deleteMany({where});await tx.authSession.deleteMany({where});await tx.auditRecord.deleteMany({where});await tx.subscription.deleteMany({where});await tx.membership.deleteMany({where});await tx.tenant.deleteMany({where:{id:{in:tenants}}});await tx.user.deleteMany({where:{email:{in:emails},memberships:{none:{}}}});});}finally{redis.disconnect();await db.$disconnect();}
+  try {await db.$transaction(async tx=>{await tx.documentChunk.deleteMany({where});await tx.knowledgeSource.deleteMany({where});await tx.toolSecret.deleteMany({where});await tx.agentTool.deleteMany({where});await tx.workflow.deleteMany({where});await tx.promptVersion.deleteMany({where});await tx.tool.deleteMany({where});await tx.agent.deleteMany({where});await tx.scopedApiKey.deleteMany({where});await tx.authSession.deleteMany({where});await tx.auditRecord.deleteMany({where});await tx.subscription.deleteMany({where});await tx.membership.deleteMany({where});await tx.tenant.deleteMany({where:{id:{in:tenants}}});await tx.user.deleteMany({where:{email:{in:emails},memberships:{none:{}}}});});}finally{redis.disconnect();await db.$disconnect();}
  }
 });
