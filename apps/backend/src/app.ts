@@ -27,6 +27,11 @@ export function createApp(checks: Checks, frontendUrl = "http://localhost:3010",
     const ready = database && redis;
     res.status(ready ? 200 : 503).json({ status: ready ? "ready" : "not_ready", checks: { database, redis } });
   });
+  if (process.env.AGENTSPHERE_PUBLIC_DEMO === "true") {
+    app.post("/api/v1/auth/register", (_, res) => {
+      res.status(403).json({ error: { code: "REGISTRATION_DISABLED", message: "Public demo registration is disabled" } });
+    });
+  }
   if (routes) app.use("/api/v1", routes);
   app.use((_, res) => res.status(404).json({ error: { code: "NOT_FOUND", message: "Endpoint not found" } }));
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {

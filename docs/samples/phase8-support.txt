@@ -1,0 +1,4 @@
+AgentSphere synthetic support policy. This is fictitious assessment data.
+Customers can request refunds within 30 days. The review takes five business days.
+Support hours are Monday to Friday from 9 AM to 6 PM. Account security issues are escalated to the support supervisor.
+No real customer records or credentials are permitted. Approval is required for any simulated external action.
