@@ -1,0 +1,90 @@
+name: AgentSphere quality and images
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: agentsphere-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      AI_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate ephemeral CI credentials
+        run: |
+          python - <<'PY'
+          import secrets
+          from pathlib import Path
+          pg, redis, jwt, enc, gateway = (secrets.token_hex(32) for _ in range(5))
+          values = dict(POSTGRES_USER='agentsphere', POSTGRES_DB='agentsphere', POSTGRES_PASSWORD=pg,
+                        POSTGRES_PORT='5435', REDIS_PASSWORD=redis, REDIS_PORT='6381',
+                        DATABASE_URL=f'postgresql://agentsphere:{pg}@127.0.0.1:5435/agentsphere?schema=public',
+                        REDIS_URL=f'redis://:{redis}@127.0.0.1:6381', AUTH_JWT_SECRET=jwt,
+                        AUTH_ENCRYPTION_KEY=enc, AI_GATEWAY_SECRET=gateway, AI_PROVIDER='mock',
+                        AI_MOCK_FALLBACK='false', WORKFLOW_MOCK_COST_PER_TOKEN_MICROS='0')
+          Path('.env').write_text(''.join(f'{k}={v}\n' for k,v in values.items()))
+          for value in (pg,redis,jwt,enc,gateway): print(f'::add-mask::{value}')
+          PY
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          python -m pip install -r services/ai-gateway/requirements.txt
+      - name: Dependency security gates
+        run: |
+          npm audit --audit-level=high
+          python -m pip install pip-audit
+          python -m pip_audit
+      - name: Start infrastructure and migrate
+        run: |
+          docker compose up -d --wait --wait-timeout 120
+          npm run db:validate
+          npm run db:generate
+          npm run db:migrate
+      - name: Type checking and automated tests
+        run: |
+          npm run typecheck
+          npm test
+          npm run test:db
+          npm run test:security
+          npm run test:phase2
+          npm run test:policy
+          npm run test:phase5
+          npm run test:web
+          cd services/ai-gateway
+          python -m pytest -q --junitxml=/tmp/agentsphere-pytest.xml
+      - name: Build and smoke-test containers
+        run: |
+          docker compose -f compose.yml -f compose.phase6.yml config --quiet
+          docker compose -f compose.yml -f compose.phase6.yml build api
+          docker compose -f compose.yml -f compose.phase6.yml build ai
+          docker compose -f compose.yml -f compose.phase6.yml build web
+          docker compose -f compose.yml -f compose.phase6.yml up -d --wait --wait-timeout 240
+          node scripts/smoke-phase6.mjs
+      - name: Upload Python test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-test-evidence
+          path: /tmp/agentsphere-pytest.xml
+          if-no-files-found: ignore
+      - name: Container status
+        if: always()
+        run: docker compose -f compose.yml -f compose.phase6.yml ps -a
+      - name: Clean ephemeral runner
+        if: always()
+        run: docker compose -f compose.yml -f compose.phase6.yml down -v
