@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+  moduleFormat = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Tenant {
+  id String @id @default(uuid()) @db.Uuid
+  slug String
+  name String
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  agents Agent[]
+  promptVersions PromptVersion[]
+  tools Tool[]
+  agentTools AgentTool[]
+  knowledgeSources KnowledgeSource[]
+  documentChunks DocumentChunk[]
+  workflows Workflow[]
+  executions Execution[]
+  tokenUsages TokenUsage[]
+  approvalEvents ApprovalEvent[]
+  auditRecords AuditRecord[]
+  subscription Subscription?
+  @@unique([slug])
+}
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String
+  displayName String
+  passwordHash String?
+  createdAt DateTime @default(now())
+  memberships Membership[]
+  @@unique([email])
+}
+
+model Membership {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  userId String @db.Uuid
+  role String
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model Agent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  name String
+  status String @default("DRAFT")
+  maxSteps Int @default(8)
+  maxTokens Int @default(2000)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  promptVersions PromptVersion[]
+  agentTools AgentTool[]
+  workflows Workflow[]
+  executions Execution[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+}
+
+model PromptVersion {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  agentId String @db.Uuid
+  version Int
+  content String
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  agent Agent @relation(fields: [tenantId, agentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  executions Execution[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, agentId, id])
+  @@unique([tenantId, agentId, version])
+}
+
+model Tool {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  name String
+  schema Json
+  requiresApproval Boolean @default(true)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  agentTools AgentTool[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+}
+
+model AgentTool {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  agentId String @db.Uuid
+  toolId String @db.Uuid
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  agent Agent @relation(fields: [tenantId, agentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  tool Tool @relation(fields: [tenantId, toolId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@unique([tenantId, agentId, toolId])
+  @@index([tenantId, toolId])
+}
+
+model KnowledgeSource {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  name String
+  checksum String
+  status String @default("PENDING")
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  documentChunks DocumentChunk[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, checksum])
+}
+
+model DocumentChunk {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  sourceId String @db.Uuid
+  position Int
+  content String
+  metadata Json
+  embedding Unsupported("vector(768)")?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  source KnowledgeSource @relation(fields: [tenantId, sourceId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@unique([tenantId, sourceId, position])
+}
+
+model Workflow {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  agentId String @db.Uuid
+  name String
+  definition Json
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  agent Agent @relation(fields: [tenantId, agentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@unique([tenantId, agentId, name])
+}
+
+model Execution {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  agentId String @db.Uuid
+  promptVersionId String @db.Uuid
+  idempotencyKey String
+  status String @default("QUEUED")
+  stepCount Int @default(0)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  agent Agent @relation(fields: [tenantId, agentId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  promptVersion PromptVersion @relation(fields: [tenantId, agentId, promptVersionId], references: [tenantId, agentId, id], onDelete: Restrict, onUpdate: Cascade)
+  tokenUsages TokenUsage[]
+  approvalEvents ApprovalEvent[]
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, agentId, createdAt])
+  @@index([tenantId, agentId, promptVersionId])
+}
+
+model TokenUsage {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  executionId String @db.Uuid
+  eventKey String
+  provider String
+  inputTokens Int @default(0)
+  outputTokens Int @default(0)
+  costMicros BigInt @default(0)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  execution Execution @relation(fields: [tenantId, executionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@unique([tenantId, executionId, eventKey])
+}
+
+model ApprovalEvent {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  executionId String @db.Uuid
+  eventKey String
+  decision String @default("PENDING")
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  execution Execution @relation(fields: [tenantId, executionId], references: [tenantId, id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@unique([tenantId, executionId, eventKey])
+}
+
+model AuditRecord {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  action String
+  actorRef String?
+  metadata Json
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+}
+
+model Subscription {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  plan String @default("FREE")
+  monthlyTokenLimit Int @default(100000)
+  monthlyCostLimitMicros BigInt @default(0)
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([tenantId])
+}
+

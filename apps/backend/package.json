@@ -1,0 +1,38 @@
+{
+  "name": "@agentsphere/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "db:migrate": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/api.test.ts",
+    "test:db": "tsx --test tests/database.test.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "~7.10.1",
+    "@prisma/adapter-pg": "~7.10.1",
+    "pg": "^8.16.0",
+    "ioredis": "^5.6.0",
+    "express": "^5.1.0",
+    "cors": "^2.8.5",
+    "helmet": "^8.1.0",
+    "dotenv": "^17.2.0"
+  },
+  "devDependencies": {
+    "prisma": "~7.10.1",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "@types/node": "^22.18.0",
+    "@types/express": "^5.0.3",
+    "@types/cors": "^2.8.19",
+    "@types/pg": "^8.15.5",
+    "supertest": "^7.1.4",
+    "@types/supertest": "^6.0.3"
+  }
+}

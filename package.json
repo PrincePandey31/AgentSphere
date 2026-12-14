@@ -1,0 +1,24 @@
+{
+  "name": "agentsphere",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/backend",
+    "apps/frontend"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev:api": "npm run dev -w @agentsphere/backend",
+    "dev:web": "npm run dev -w @agentsphere/frontend",
+    "db:generate": "npm run db:generate -w @agentsphere/backend",
+    "db:validate": "npm run db:validate -w @agentsphere/backend",
+    "db:migrate": "npm run db:migrate -w @agentsphere/backend",
+    "db:status": "npm run db:status -w @agentsphere/backend",
+    "test": "npm run test -w @agentsphere/backend",
+    "test:db": "npm run test:db -w @agentsphere/backend",
+    "typecheck": "npm run typecheck --workspaces",
+    "build:web": "npm run build -w @agentsphere/frontend"
+  }
+}
