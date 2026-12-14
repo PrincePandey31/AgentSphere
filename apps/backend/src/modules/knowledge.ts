@@ -23,4 +23,15 @@ export async function retrieve(db:PrismaClient,gateway:Gateway,tenantId:string,q
  const e=record(await gateway('embed',{text:question}));const v=vectorLiteral(e.vector),model=embeddingId(e.embeddingId);
  return db.$queryRaw<Hit[]>`SELECT c."sourceId", s.name, c.position, c.content, (1 - (c.embedding <=> ${v}::vector))::float8 AS score FROM "DocumentChunk" c JOIN "KnowledgeSource" s ON s.id=c."sourceId" AND s."tenantId"=c."tenantId" WHERE c."tenantId"=${tenantId}::uuid AND s.status='READY' AND c.embedding IS NOT NULL AND c.metadata->>'embeddingId'=${model} AND (${sourceId}::uuid IS NULL OR c."sourceId"=${sourceId}::uuid) AND (1 - (c.embedding <=> ${v}::vector)) > 0.01 ORDER BY c.embedding <=> ${v}::vector, c.id LIMIT 5`;
 }
-export function parseAnswer(x:unknown){const r=record(x);if(!['gemini','mock'].includes(String(r.provider))||typeof r.answer!=='string'||r.answer.length>16000)throw new GatewayError(502,'Invalid generation response');return {provider:r.provider as string,answer:r.answer,usage:r.usage??null};}
+export function parseAnswer(x:unknown){
+ const r=record(x);
+ if((r.provider!=='gemini'&&r.provider!=='mock')||typeof r.answer!=='string'||!r.answer.trim()||r.answer.length>32000)throw new GatewayError(502,'Invalid generation response');
+ if(r.provider==='mock'&&r.usage!==null)throw new GatewayError(502,'Invalid mock usage');
+ let usage:null|{inputTokens:number|null;outputTokens:number|null;totalTokens:number|null}=null;
+ if(r.provider==='gemini'){
+  const u=record(r.usage);
+  const count=(v:unknown):number|null=>{if(v===null)return null;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0||v>100000000)throw new GatewayError(502,'Invalid generation usage');return v;};
+  usage={inputTokens:count(u.inputTokens),outputTokens:count(u.outputTokens),totalTokens:count(u.totalTokens)};
+ }
+ return {provider:r.provider,answer:r.answer,usage};
+}

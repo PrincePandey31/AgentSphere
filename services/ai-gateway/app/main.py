@@ -200,13 +200,40 @@ def generation_payload(body):
 
 
 def parse_generation(data):
+    # Provider output is untrusted. Never interpret tool calls or structured actions.
     try:
-        candidate = (data.get("candidates") or [{}])[0]
-        if candidate.get("finishReason") not in (None, "STOP", "MAX_TOKENS"):
+        if not isinstance(data, dict):
             raise ValueError()
-        text = "".join(p.get("text", "") for p in candidate.get("content", {}).get("parts", []) if not p.get("thought"))
+        candidates = data.get("candidates", [])
+        if not isinstance(candidates, list) or len(candidates) > 1:
+            raise ValueError()
+        candidate = candidates[0] if candidates else {}
+        if not isinstance(candidate, dict) or candidate.get("finishReason") not in (None, "STOP", "MAX_TOKENS"):
+            raise ValueError()
+        content = candidate.get("content", {})
+        if not isinstance(content, dict):
+            raise ValueError()
+        parts = content.get("parts", [])
+        if not isinstance(parts, list) or len(parts) > 128:
+            raise ValueError()
+        texts = []
+        for part in parts:
+            if not isinstance(part, dict) or set(part) - {"text", "thought", "thoughtSignature"}:
+                raise ValueError()
+            value = part.get("text", "")
+            if not isinstance(value, str) or not isinstance(part.get("thought", False), bool):
+                raise ValueError()
+            if not part.get("thought"):
+                texts.append(value)
+        text = "".join(texts)
+        if len(text) > 16000:
+            raise ValueError()
         usage = data.get("usageMetadata", {})
+        if not isinstance(usage, dict):
+            raise ValueError()
         counts = {"inputTokens": usage.get("promptTokenCount"), "outputTokens": usage.get("candidatesTokenCount"), "totalTokens": usage.get("totalTokenCount")}
+        if any(v is not None and (type(v) is not int or not 0 <= v <= 100000000) for v in counts.values()):
+            raise ValueError()
         return text, counts
     except (TypeError, ValueError, AttributeError):
         raise HTTPException(502, "Invalid or blocked model response") from None
@@ -247,6 +274,7 @@ def stream(body: Generate):
         started = time.monotonic()
         usage = None
         completed = False
+        output_length = 0
         try:
             with httpx.Client(timeout=httpx.Timeout(10, connect=3), trust_env=False) as client:
                 with client.stream("POST", f"{BASE}/{name}:streamGenerateContent", params={"alt": "sse"}, json=payload, headers={"x-goog-api-key": setting("GEMINI_API_KEY")}) as response:
@@ -255,11 +283,16 @@ def stream(body: Generate):
                         if time.monotonic() - started > 30:
                             raise ValueError("stream timeout")
                         if line.startswith("data: "):
+                            if len(line) > 100000:
+                                raise ValueError("event too large")
                             data = json.loads(line[6:])
                             delta, current = parse_generation(data)
                             if current["totalTokens"] is not None:
                                 usage = current
                             if delta:
+                                output_length += len(delta)
+                                if output_length > 16000:
+                                    raise ValueError("output limit")
                                 yield event({"provider": "gemini", "delta": delta})
                             if any(c.get("finishReason") in ("STOP", "MAX_TOKENS") for c in data.get("candidates", [])):
                                 completed = True
