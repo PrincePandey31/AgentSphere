@@ -27,6 +27,8 @@ model Tenant {
   approvalEvents ApprovalEvent[]
   auditRecords AuditRecord[]
   subscription Subscription?
+  sessions AuthSession[]
+  apiKeys ScopedApiKey[]
   @@unique([slug])
 }
 
@@ -37,6 +39,7 @@ model User {
   passwordHash String?
   createdAt DateTime @default(now())
   memberships Membership[]
+  sessions AuthSession[]
   @@unique([email])
 }
 
@@ -94,6 +97,7 @@ model Tool {
   createdAt DateTime @default(now())
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   agentTools AgentTool[]
+  secret ToolSecret?
   @@unique([tenantId, id])
   @@unique([tenantId, name])
 }
@@ -225,3 +229,36 @@ model Subscription {
   @@unique([tenantId])
 }
 
+
+model AuthSession {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  userId String @db.Uuid
+  refreshHash String @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@index([tenantId, userId])
+}
+model ScopedApiKey {
+  id String @id @default(uuid()) @db.Uuid
+  tenantId String @db.Uuid
+  name String
+  keyHash String @unique
+  scope String @default("agents:read")
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  @@index([tenantId])
+}
+model ToolSecret {
+  tenantId String @db.Uuid
+  toolId String @db.Uuid
+  ciphertext String
+  updatedAt DateTime @updatedAt
+  tool Tool @relation(fields: [tenantId, toolId], references: [tenantId, id], onDelete: Restrict)
+  @@id([tenantId, toolId])
+}
