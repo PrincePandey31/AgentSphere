@@ -16,8 +16,9 @@ def test_readiness_does_not_claim_inference():
     assert response.json()["inference_enabled"] is False
 
 
-def test_no_model_is_configured():
-    assert client.get("/").json()["model_provider"] == "not_configured"
+def test_provider_configuration(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "mock")
+    assert client.get("/").json()["model_provider"] == "mock"
 
 
 def test_unknown_endpoint():
